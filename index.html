@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>網頁小恐龍遊戲</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background-color: #f7f7f7;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 250px;
+            background-color: #ffffff;
+            border-bottom: 2px solid #535353;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+        #score-board {
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            font-size: 18px;
+            color: #535353;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+        }
+        #dino {
+            position: absolute;
+            bottom: 0;
+            left: 50px;
+            width: 40px;
+            height: 43px;
+            background-color: #535353;
+            /* 簡單用 clip-path 畫出恐龍的剪影，不用外部圖片 */
+            clip-path: polygon(40% 0%, 85% 0%, 85% 20%, 100% 20%, 100% 40%, 65% 40%, 65% 55%, 90% 55%, 90% 65%, 60% 65%, 60% 80%, 45% 80%, 45% 100%, 30% 100%, 30% 80%, 15% 80%, 15% 55%, 0% 55%, 0% 30%, 20% 30%, 20% 15%, 40% 15%);
+        }
+        .cactus {
+            position: absolute;
+            bottom: 0;
+            width: 20px;
+            height: 40px;
+            background-color: #535353;
+            /* 仙人掌剪影 */
+            clip-path: polygon(30% 0%, 70% 0%, 70% 30%, 100% 30%, 100% 50%, 70% 50%, 70% 100%, 30% 100%, 30% 60%, 0% 60%, 0% 40%, 30% 40%);
+        }
+        #game-over-screen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.8);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #535353;
+        }
+        #game-over-screen h1 {
+            font-size: 30px;
+            margin-bottom: 15px;
+            letter-spacing: 2px;
+        }
+        #game-over-screen p {
+            font-size: 14px;
+            background: #535353;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        #instructions {
+            margin-top: 15px;
+            color: #777;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="score-board">分數: 00000</div>
+        <div id="dino"></div>
+        
+        <div id="game-over-screen">
+            <h1>G A M E  O V E R</h1>
+            <p onclick="resetGame()">點擊或按空白鍵重新開始</p>
+        </div>
+    </div>
+    
+    <div id="instructions">按 <b>空白鍵 (Space)</b> 或 <b>上方向鍵 (↑)</b> 讓小恐龍跳躍</div>
+
+    <script>
+        const dino = document.getElementById('dino');
+        const gameContainer = document.getElementById('game-container');
+        const scoreBoard = document.getElementById('score-board');
+        const gameOverScreen = document.getElementById('game-over-screen');
+
+        // 遊戲參數設定
+        let isJumping = false;
+        let gravity = 0.6;
+        let position = 0; // 恐龍的垂直高度 (Y軸)
+        let velocity = 0; // 跳躍速度
+        
+        let isGameOver = false;
+        let score = 0;
+        let gameSpeed = 5;
+        let obstacles = [];
+        let spawnTimer = 0;
+
+        // 監聽鍵盤事件
+        document.addEventListener('keydown', function(event) {
+            if ((event.code === 'Space' || event.code === 'ArrowUp')) {
+                if (isGameOver) {
+                    resetGame();
+                } else if (!isJumping) {
+                    jump();
+                }
+            }
+        });
+
+        // 跳躍邏輯
+        function jump() {
+            isJumping = true;
+            velocity = 12; // 初始跳躍力道
+        }
+
+        // 生成仙人掌
+        function spawnCactus() {
+            if (isGameOver) return;
+
+            const cactus = document.createElement('div');
+            cactus.classList.add('cactus');
+            
+            // 隨機稍微改變仙人掌的高度
+            let randomHeight = Math.floor(Math.random() * 20) + 30; // 30px ~ 50px
+            cactus.style.height = randomHeight + 'px';
+            
+            let cactusPosition = 800; // 從最右邊出發
+            cactus.style.left = cactusPosition + 'px';
+            
+            gameContainer.appendChild(cactus);
+            obstacles.push({ element: cactus, x: cactusPosition, width: 20, height: randomHeight });
+        }
+
+        // 遊戲核心主迴圈
+        function gameLoop() {
+            if (isGameOver) return;
+
+            // 1. 恐龍重力物理計算
+            if (isJumping) {
+                position += velocity;
+                velocity -= gravity; // 受重力影響速度變慢
+
+                if (position <= 0) {
+                    position = 0;
+                    isJumping = false;
+                    velocity = 0;
+                }
+                dino.style.bottom = position + 'px';
+            }
+
+            // 2. 分數累加與速度提升
+            score++;
+            let displayScore = String(Math.floor(score / 5)).padStart(5, '0');
+            scoreBoard.innerText = "分數: " + displayScore;
+            
+            if (score % 500 === 0) {
+                gameSpeed += 0.5; // 每過一段時間加速
+            }
+
+            // 3. 仙人掌生成控制
+            spawnTimer++;
+            // 隨機間隔時間生成下一個障礙物
+            let randomInterval = Math.floor(Math.random() * 40) + 70; 
+            if (spawnTimer > randomInterval) {
+                spawnCactus();
+                spawnTimer = 0;
+            }
+
+            // 4. 移動仙人掌與碰撞偵測
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.x -= gameSpeed;
+                obs.element.style.left = obs.x + 'px';
+
+                // 移除超出螢幕的仙人掌
+                if (obs.x < -20) {
+                    obs.element.remove();
+                    obstacles.splice(i, 1);
+                    continue;
+                }
+
+                // 碰撞演算法 (AABB 碰撞偵測)
+                // 恐龍固定在 left: 50px, width: 40px，高為 43px
+                let dinoLeft = 50;
+                let dinoRight = 50 + 40;
+                let dinoTop = position + 43;
+                let dinoBottom = position;
+
+                let obsLeft = obs.x;
+                let obsRight = obs.x + obs.width;
+                let obsTop = obs.height;
+                let obsBottom = 0;
+
+                // 檢查是否有重疊
+                if (dinoRight > obsLeft && 
+                    dinoLeft < obsRight && 
+                    dinoTop > obsBottom && 
+                    dinoBottom < obsTop) {
+                    
+                    endGame();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 結束遊戲
+        function endGame() {
+            isGameOver = true;
+            gameOverScreen.style.display = 'flex';
+        }
+
+        // 重新開始遊戲
+        function resetGame() {
+            isGameOver = false;
+            score = 0;
+            gameSpeed = 5;
+            spawnTimer = 0;
+            position = 0;
+            isJumping = false;
+            velocity = 0;
+            dino.style.bottom = '0px';
+            gameOverScreen.style.display = 'none';
+
+            // 清除畫面上所有的仙人掌
+            obstacles.forEach(obs => obs.element.remove());
+            obstacles = [];
+
+            // 重新啟動遊戲迴圈
+            gameLoop();
+        }
+
+        // 首次啟動遊戲
+        gameLoop();
+    </script>
+</body>
+</html>
